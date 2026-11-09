@@ -57,6 +57,8 @@ What has been revealed can't be taken back, and she can always think longer. Giv
 
 Near the end of the session, come back to each miss, each problem that took heavy hinting, and each "just show me". Use a new problem in a different form, never the same one.
 
+The retest belongs to the session; it's not optional tidy-up. When you reach the end of the material, offer it as the close question in SKILL.md §7. Never close and leave it as "next time" without asking her.
+
 ## mistakes.md format
 
 Append one line per miss:

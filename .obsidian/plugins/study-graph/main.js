@@ -1208,12 +1208,36 @@ class StudyGraphView extends obsidian.ItemView {
   }
 }
 
+class StudyGraphSettings extends obsidian.PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  display() {
+    const { containerEl } = this;
+    containerEl.empty();
+    new obsidian.Setting(containerEl)
+      .setName('Open the study layout on startup')
+      .setDesc('Whenever Obsidian opens: show the folders on the left and the Study graph beside your note.')
+      .addToggle((t) => t.setValue(this.plugin.settings.studyLayoutOnStartup).onChange(async (v) => {
+        this.plugin.settings.studyLayoutOnStartup = v;
+        await this.plugin.saveData(this.plugin.settings);
+      }));
+  }
+}
+
 class StudyGraphPlugin extends obsidian.Plugin {
   async onload() {
     this.noteLeaf = null;
+    this.settings = Object.assign({ studyLayoutOnStartup: true }, await this.loadData());
     this.registerView(VIEW_TYPE, (leaf) => new StudyGraphView(leaf, this));
     this.addRibbonIcon('network', 'Open study graph', () => this.activate());
     this.addCommand({ id: 'open', name: 'Open study graph', callback: () => this.activate() });
+    this.addCommand({ id: 'study-layout', name: 'Arrange study layout', callback: () => this.arrangeStudyLayout() });
+    this.addSettingTab(new StudyGraphSettings(this.app, this));
+    this.app.workspace.onLayoutReady(() => {
+      if (this.settings.studyLayoutOnStartup) this.arrangeStudyLayout().catch(() => {});
+    });
     this.refreshSoon = obsidian.debounce(() => this.refreshViews(), 700, true);
     const touches = (path) => typeof path === 'string' && CONCEPT_PATH.test(path);
     this.registerEvent(this.app.metadataCache.on('changed', (file) => { if (touches(file.path)) this.refreshSoon(); }));
@@ -1235,6 +1259,22 @@ class StudyGraphPlugin extends obsidian.Plugin {
       await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     this.app.workspace.revealLeaf(leaf);
+  }
+
+  /** The study layout: folders on the left, your note in the middle, the Study graph beside it.
+   *  Only adds what's missing, so it never closes or moves anything you opened. */
+  async arrangeStudyLayout() {
+    const ws = this.app.workspace;
+    const files = ws.getLeavesOfType('file-explorer')[0];
+    if (files) await ws.revealLeaf(files);  // also expands the left sidebar if it was collapsed
+    else if (ws.leftSplit && ws.leftSplit.collapsed) ws.leftSplit.expand();
+    if (ws.getLeavesOfType(VIEW_TYPE).length) return;
+    const note = ws.getLeavesOfType('markdown')[0];
+    if (note) {
+      try { ws.setActiveLeaf(note, { focus: false }); } catch (e) { /* older API: split the active leaf instead */ }
+    }
+    const leaf = ws.getLeaf('split', 'vertical');
+    await leaf.setViewState({ type: VIEW_TYPE, active: false });
   }
 
   refreshViews() {

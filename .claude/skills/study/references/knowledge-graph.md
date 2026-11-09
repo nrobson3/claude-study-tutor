@@ -45,14 +45,20 @@ updated: 2026-11-07
 - **kind:** `foundation` for a fact taken at face value, or `derived` for one that follows from others.
 - **Statement:** one sentence, exact, in the course's notation. The course map lists it, so it must stand alone.
 - **Follows from:** only the premises this concept directly rests on. Cross-course links are welcome and valuable, for example `[[Newton's second law (physics)]]` from statics. Don't add "related" links here.
-- **Watch out:** this is where misconceptions live. Write them as specific claims, not "be careful".
+- **Watch out:** this is where her misconceptions live. Write them as specific claims, not "be careful".
+  - Only errors she made go here. A slip of yours that she caught is not hers: you owned it in the chat, and it never goes here or in `mistakes.md`.
+  - Don't record a miss on a question that was flawed or case-dependent as a misconception (see quizzes.md).
 
 ## Names
 
 - Obsidian finds notes by file name across the whole vault, so names must be unique.
 - Use the plain name when it's unambiguous ("Gibbs free energy"). Add the course area in brackets when the word means different things in different courses: "Equilibrium (statics)" vs. "Equilibrium (chemistry)", "Stress (materials)".
 - Put everyday names and symbols in `aliases`. When you link to a concept in prose, use its exact note name.
+- Quote any alias or value that starts with `%`, `@`, `&`, `*`, `!`, `|`, `>`, `?`, `{`, `}` or a backtick, as in `aliases: ["% of sales"]`. Unquoted, Obsidian can't read the frontmatter and the note loses its tags, so it shows as "No status". `graph.py check` flags this.
 - One concept per note, at the grain of one idea someone could test. "Method of joints" is a concept; "Trusses" is a topic, not a concept.
+  - **Test for the right grain:** if she could get one part of the note right and another part wrong, it's two notes. Example: "Projected balance sheet" is a topic. "Accounts receivable by days (sales base)" and "Accounts payable by days (purchases base)" are concepts: she can know one and miss the other.
+  - A typical session touches 6-12 concepts. Fewer than about 5 for an hour's session usually means the notes are too big.
+  - Splitting also avoids circular "follows from" chains. A note that bundles several ideas tends to depend on itself.
 
 ## Status: from evidence only
 

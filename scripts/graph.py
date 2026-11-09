@@ -111,6 +111,35 @@ def parse_frontmatter(text: str) -> tuple[dict[str, object], str]:
     return {}, text  # unterminated frontmatter: treat as none
 
 
+# YAML gives these a special meaning at the start of a plain value, so Obsidian's parser fails
+# on `aliases: [% of sales]` (and then drops every frontmatter field, tags included).
+YAML_INDICATORS = "%@`&*!|>?{}"
+
+
+def unquoted_yaml_indicators(path: Path) -> list[str]:
+    """Unquoted values in the frontmatter that start with a YAML indicator character."""
+    text = path.read_text(encoding="utf-8-sig")
+    if not text.startswith("---"):
+        return []
+    bad = []
+    for line in text.splitlines()[1:]:
+        if line.strip() == "---":
+            break
+        if re.match(r"^\s*-\s+", line):  # block list item: "  - value"
+            items = [line.split("-", 1)[1].strip()]
+        else:
+            _key, sep, value = line.partition(":")
+            value = value.strip()
+            if not sep or not value:
+                continue
+            if value.startswith("[") and value.endswith("]"):  # inline list: [a, b]
+                items = [v.strip() for v in value[1:-1].split(",")]
+            else:
+                items = [value]
+        bad.extend(item for item in items if item and item[0] in YAML_INDICATORS)
+    return bad
+
+
 def link_targets(text: str) -> list[str]:
     out = []
     for m in WIKILINK.finditer(text):
@@ -303,6 +332,9 @@ def cmd_check(args) -> None:
 
     for c in concepts:
         where = rel(c.path)
+        for bad in unquoted_yaml_indicators(c.path):
+            problems.append(f"{where}: quote {bad!r} in the frontmatter. Obsidian can't read an unquoted "
+                            "value starting with that character, and the whole note loses its tags")
         if "concept" not in c.tags:
             problems.append(f"{where}: tag 'concept' missing (it won't show in the graph)")
         if c.course not in c.tags:

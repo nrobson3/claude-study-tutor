@@ -45,6 +45,11 @@ Build the options so the right one can't be spotted without knowing the material
 2. **Start from the true statement and bend it.** Each wrong option is what someone holding one specific, real misconception would claim, written in the same structure, length and register. Which one she picks then tells you which misconception she has.
 3. **Tempting, not tricky.** Every distractor is unambiguously wrong on the intended reading.
 4. **No uneven formatting.** Bold nothing, or the parallel term in every option.
+5. **Only one answer can be right, whatever the case.** Some choices depend on the case, where the slides say "ask whether…" or "use case information OR…". Two examples: whether an expense is a % of sales or a fixed $, and whether dividends follow last year's trend. Never quiz these as universal facts. Either:
+   - put the deciding information in the question ("The case says utilities will rise to 2.5% of sales. How do you project utilities?"); or
+   - quiz the deciding rule itself ("What decides whether an expense is projected as a % of sales?").
+
+   If you notice afterwards that a question you asked was ambiguous, say so, don't count the miss, and don't log it as a misconception.
 
 Read the finished set cold. If you can tell the answer without knowing the material, rewrite it from step 1.
 

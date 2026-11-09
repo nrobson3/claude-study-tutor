@@ -42,6 +42,11 @@ If the course or topic is unclear, ask one plain question (AskUserQuestion, not 
    - the newest session notes on it.
    Don't re-teach what she has shown is solid.
 6. If `past-tests/` has questions on this topic, note them: they define what "exam-ready" means.
+7. Check the exam dates in `course.md` against today's date. **If an assessment on this course is within 3 days, it's exam week:**
+   - say so in one line;
+   - weight the session towards exam-format practice;
+   - retest that course's pending misses from `mistakes.md`;
+   - cover every part the exam asks for (e.g. both sales scenarios) before anything optional.
 
 ## 2. Open the lesson note
 
@@ -69,7 +74,14 @@ Exam-style problems on what you just taught, mixed with neighbouring topics, fol
 
 ## 7. Close
 
-Close when the goal is reached, or immediately when she says "done", "stop", "that's enough" or similar. Close even when the session was short.
+**She decides when the session ends.** Close immediately when she says "done", "stop", "that's enough" or similar, even when the session was short.
+
+When you think the goal is reached, don't close on your own. Ask one plain question (AskUserQuestion, no grading) that offers the choices:
+- **Retest:** the misses still pending from this session, in fresh forms (say how many, and roughly how long).
+- **Exam parts not yet covered:** anything the exam asks for that the session hasn't reached (e.g. the second scenario).
+- **Close now.**
+
+In exam week, list the retest first and recommend it. If she picks close, the misses stay `retest: pending` and the summary says so.
 
 1. **Summary** (above the marker in the lesson note). Fill in:
    - What she can now do without help: only things she showed unaided.
@@ -78,10 +90,12 @@ Close when the goal is reached, or immediately when she says "done", "stop", "th
    - Where to pick up next time.
    - The slide pages used.
 2. **Concept notes:** create or update the concepts this session touched (`references/knowledge-graph.md`).
-   - Set the status from the evidence.
+   - One note per testable idea, not one per topic: a typical session touches 6-12 concepts.
+   - Set each status from the evidence on that idea alone.
+   - "Watch out" lines record only her errors. If you slipped, you owned it in the chat; it never goes into her notes or `mistakes.md`.
    - List the status changes in one line in the chat, so she can object ("Gibbs free energy: shaky → solid").
    - If she disagrees, her call wins.
-3. **mistakes.md:** append each miss (format in practice.md). Mark earlier misses that were retested this session.
+3. **mistakes.md:** append each miss (format in practice.md), linked to the specific concept it belongs to. Mark earlier misses that were retested this session.
 4. **Check:** `python scripts/graph.py check <course>`. Fix what it reports.
 5. **Sync:** `python scripts/sync.py push -m "<course>: <topic> session"`. This also rebuilds the maps.
 6. Unlink: `python scripts/lesson_log.py unlink "<note path>"`.
@@ -94,5 +108,7 @@ If she switches topic mid-session, close the first topic (steps 1-3), then open 
 - Her answers and reasoning are the evidence. Read the thinking she gives, not only whether the final answer was right.
 - One question at a time; wait for the answer.
 - Honest grading. When the lesson log grades a quiz, respond to that grade.
+- Own your own slips. When she catches an error of yours (wrong word, wrong number, a misread), say so plainly and correct it. It's never her miss.
+- Case-dependent choices are taught as the deciding question, never as a fixed fact. Examples: whether an expense varies with sales, whether dividends follow last year's trend, whether a fixed asset was bought or sold. See `references/quizzes.md`.
 - If she seems tired or says she wants it delivered, switch from asking to explaining (expository) without comment.
 - Never pad. Long walls of text are a failure: short steps, then a check.

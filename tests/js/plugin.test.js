@@ -17,6 +17,8 @@ function loadPlugin() {
     Notice: class {},
     TFile: class {},
     Component: class { load() {} unload() {} },
+    PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; } },
+    Setting: class {},
     debounce: (f) => f,
   };
   // Same bundle as the build: core.js then plugin.js, evaluated as one CommonJS module.
@@ -117,4 +119,50 @@ test('the built plugin bundle is current and exports the plugin class', () => {
   assert.ok(built.includes(core.trimEnd()), 'main.js contains core.js (run: python scripts/study_graph.py build)');
   assert.ok(built.includes(plugin.trimEnd()), 'main.js contains plugin.js (run: python scripts/study_graph.py build)');
   assert.strictEqual(typeof loadPlugin(), 'function');
+});
+
+function fakeWorkspace({ collapsed = true, explorer = true, notes = 1, graph = false } = {}) {
+  const calls = [];
+  const leaves = {
+    'file-explorer': explorer ? [{ id: 'files' }] : [],
+    markdown: Array.from({ length: notes }, (_, i) => ({ id: 'note' + i })),
+    'study-graph': graph ? [{ id: 'graph' }] : [],
+  };
+  const ws = {
+    leftSplit: { collapsed, expand() { this.collapsed = false; calls.push('expand'); } },
+    getLeavesOfType: (t) => leaves[t] || [],
+    revealLeaf: async (leaf) => { calls.push('reveal:' + leaf.id); ws.leftSplit.collapsed = false; },
+    setActiveLeaf: (leaf) => calls.push('active:' + leaf.id),
+    getLeaf: (kind, dir) => {
+      calls.push(`getLeaf:${kind}:${dir}`);
+      return { setViewState: async (s) => { calls.push('view:' + s.type); leaves['study-graph'].push({ id: 'graph' }); } };
+    },
+  };
+  return { ws, calls };
+}
+
+test('study layout: reveals the folders and opens the graph beside the note', async () => {
+  const Plugin = loadPlugin();
+  const { ws, calls } = fakeWorkspace();
+  const p = new Plugin({ workspace: ws });
+  await p.arrangeStudyLayout();
+  assert.deepStrictEqual(calls, ['reveal:files', 'active:note0', 'getLeaf:split:vertical', 'view:study-graph']);
+  assert.strictEqual(ws.leftSplit.collapsed, false);
+});
+
+test('study layout: adds nothing when the graph is already open, and is safe to run twice', async () => {
+  const Plugin = loadPlugin();
+  const { ws, calls } = fakeWorkspace({ graph: true });
+  const p = new Plugin({ workspace: ws });
+  await p.arrangeStudyLayout();
+  await p.arrangeStudyLayout();
+  assert.deepStrictEqual(calls, ['reveal:files', 'reveal:files']);
+});
+
+test('study layout: works with no file explorer leaf and no note open', async () => {
+  const Plugin = loadPlugin();
+  const { ws, calls } = fakeWorkspace({ explorer: false, notes: 0 });
+  const p = new Plugin({ workspace: ws });
+  await p.arrangeStudyLayout();
+  assert.deepStrictEqual(calls, ['expand', 'getLeaf:split:vertical', 'view:study-graph']);
 });

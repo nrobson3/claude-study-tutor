@@ -16,6 +16,15 @@ class Graph(unittest.TestCase):
         concept(self.v, "c1", "Beta", ["concept", "c1", "status/shaky"], yaml_list=True, follows="**Follows from:** [[Alpha]]")
         r = self.chk(); self.assertEqual(r.returncode, 0, r.stdout); self.assertIn("Graph OK: 2", r.stdout)
 
+    def test_unquoted_yaml_indicator_is_flagged(self):
+        # Obsidian can't parse `aliases: [% of sales]` and then loses the note's tags (shows "No status").
+        concept(self.v, "c1", "Bad", ["concept", "c1", "status/solid"], fm_extra="aliases: [% of sales, ok]\n")
+        concept(self.v, "c1", "Good", ["concept", "c1", "status/solid"], fm_extra='aliases: ["% of cost", fine]\n')
+        r = self.chk()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("quote '% of sales'", r.stdout)
+        self.assertNotIn("Good.md", r.stdout)
+
     def test_hash_tags_in_list(self):
         concept(self.v, "c1", "Alpha", ["#concept", "#c1", "#status/solid"])
         self.assertEqual(self.chk().returncode, 0)
