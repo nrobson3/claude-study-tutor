@@ -85,7 +85,9 @@ Requests like "study <topic>", "explain <topic>", "practice <topic>", "quiz me o
 ## Adding course material
 
 - Slides: PDFs go in `courses/<course>/slides/`. Then run `python scripts/slides.py index`.
-- From Brightspace (OWL): use Claude in Chrome, list the files you'd download with their sizes, and get Navy's OK on that list before downloading anything.
+- From the learning system (Brightspace, Canvas, Moodle): use Claude in Chrome, list the files you'd download with their sizes, and get Navy's OK on that list before downloading anything.
+  - Some courses wrap each PDF in an HTML topic page instead of posting it as a file: each lecture page links its PDF and lists that lecture's readings and suggested problems. Follow the link inside the page, and add the lecture's row to the course's `lecture-readings.md`.
+  - Material hosted outside the learning system (a textbook platform, say) can't be pulled from there.
 - Photos of past tests: convert HEIC to JPG (pillow-heif is installed) and put them in `past-tests/`.
 
 ## Git and GitHub

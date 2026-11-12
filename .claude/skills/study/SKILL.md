@@ -34,6 +34,7 @@ If the course or topic is unclear, ask one plain question (AskUserQuestion, not 
 1. `python scripts/sync.py pull`
 2. `python scripts/slides.py index <course>` (picks up any new PDFs; quick when nothing changed).
 3. Find the material: `python scripts/slides.py search "<terms>" --course <course>`. Also check `slides-text/_index.md` for deck titles. Try synonyms and the notation the slides would use.
+   - Handwritten decks have no text layer, so search finds nothing in them. Keep a topic table for such a course (`courses/<course>/lecture-readings.md`), find the lecture there, then open its pages as images.
 4. Read the relevant pages properly. Text extraction loses equations and figures, so open the pages flagged *equations* or *figure*, and any page you'll teach from, as images: `Read` the PDF with `pages`, or `python scripts/slides.py render <pdf> --pages N` and Read the PNG.
 5. Read what's known about her on this topic:
    - `concepts/` notes on it and their neighbours;
