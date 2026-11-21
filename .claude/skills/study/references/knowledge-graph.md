@@ -54,6 +54,8 @@ updated: 2026-11-07
 - Obsidian finds notes by file name across the whole vault, so names must be unique.
 - Use the plain name when it's unambiguous ("Gibbs free energy"). Add the course area in brackets when the word means different things in different courses: "Equilibrium (statics)" vs. "Equilibrium (chemistry)", "Stress (materials)".
 - Put everyday names and symbols in `aliases`. When you link to a concept in prose, use its exact note name.
+- Note names can't contain `:` `#` `^` `|` `[` or `]`: they break links. Use a dash or brackets instead ("Moments (2D)", not "Moments: 2D"). `graph.py check` flags them.
+- Write concept notes with the Write or Edit tool. A shell heredoc turns `\times` and similar into tab characters, which `graph.py check` also flags.
 - Quote any alias or value that starts with `%`, `@`, `&`, `*`, `!`, `|`, `>`, `?`, `{`, `}` or a backtick, as in `aliases: ["% of sales"]`. Unquoted, Obsidian can't read the frontmatter and the note loses its tags, so it shows as "No status". `graph.py check` flags this.
 - One concept per note, at the grain of one idea someone could test. "Method of joints" is a concept; "Trusses" is a topic, not a concept.
   - **Test for the right grain:** if she could get one part of the note right and another part wrong, it's two notes. Example: "Projected balance sheet" is a topic. "Accounts receivable by days (sales base)" and "Accounts payable by days (purchases base)" are concepts: she can know one and miss the other.

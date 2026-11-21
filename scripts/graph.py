@@ -29,6 +29,11 @@ from pathlib import Path
 VAULT = Path(__file__).resolve().parent.parent
 COURSES = VAULT / "courses"
 STATUSES = ("shaky", "not-yet", "solid")  # order used in maps
+# Characters that break Obsidian [[links]] or headings/blocks when they appear in a note name.
+BAD_NAME_CHARS = re.compile(r"[:#^|\[\]]")
+# What a shell makes of \t \a \b \f \v \r in LaTeX (\times, \alpha, \beta, \frac, \vec, \rho), outside code fences.
+CONTROL_CHARS = re.compile(r"[\x00-\x08\t\x0b\x0c\x0e-\x1f]|\r(?!\n)")
+CODE_FENCE = re.compile(r"^```.*?^```", re.S | re.M)
 STATUS_LABEL = {"solid": "Solid", "shaky": "Shaky", "not-yet": "Not yet"}
 # [[target]], [[target#heading]], [[target|alias]]; in tables the pipe is escaped as \|.
 WIKILINK = re.compile(r"(!?)\[\[([^\]|#\\]+)(?:#[^\]|\\]*)?(?:\\?\|[^\]]*)?\]\]")
@@ -118,7 +123,7 @@ YAML_INDICATORS = "%@`&*!|>?{}"
 
 def unquoted_yaml_indicators(path: Path) -> list[str]:
     """Unquoted values in the frontmatter that start with a YAML indicator character."""
-    text = path.read_text(encoding="utf-8-sig")
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
     if not text.startswith("---"):
         return []
     bad = []
@@ -160,7 +165,7 @@ def load_concepts(course_filter: str | None = None) -> list[Concept]:
         if not folder.is_dir():
             continue
         for md in sorted(folder.glob("*.md")):
-            text = md.read_text(encoding="utf-8-sig")
+            text = md.read_text(encoding="utf-8-sig", errors="replace")
             fm, body = parse_frontmatter(text)
             c = Concept(path=md, course=course.name, name=md.stem)
             tags = fm.get("tags")
@@ -229,7 +234,7 @@ def untouched_decks(course: Path) -> list[Path]:
     for sub in ("sessions", "concepts"):
         folder = course / sub
         if folder.is_dir():
-            texts.extend(md.read_text(encoding="utf-8-sig") for md in folder.glob("*.md"))
+            texts.extend(md.read_text(encoding="utf-8-sig", errors="replace") for md in folder.glob("*.md"))
     blob = "\n".join(texts).lower()
 
     def mentioned(pdf: Path) -> bool:
@@ -335,6 +340,20 @@ def cmd_check(args) -> None:
         for bad in unquoted_yaml_indicators(c.path):
             problems.append(f"{where}: quote {bad!r} in the frontmatter. Obsidian can't read an unquoted "
                             "value starting with that character, and the whole note loses its tags")
+        odd = sorted(set(BAD_NAME_CHARS.findall(c.name)))
+        if odd:
+            problems.append(f"{where}: the name contains {' '.join(odd)}, which breaks [[links]] to it. "
+                            "Rename the note without those characters")
+        try:
+            raw = c.path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            raw = ""
+        prose = CODE_FENCE.sub(lambda m: "\n" * m.group(0).count("\n"), raw)
+        bad = CONTROL_CHARS.search(prose)
+        if bad:
+            line = prose[: bad.start()].count("\n") + 1
+            problems.append(f"{where}: control character {bad.group(0)!r} on line {line}. A shell command "
+                            "probably turned a backslash sequence such as \\times or \\frac into it: rewrite that line")
         if "concept" not in c.tags:
             problems.append(f"{where}: tag 'concept' missing (it won't show in the graph)")
         if c.course not in c.tags:

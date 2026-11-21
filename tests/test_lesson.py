@@ -313,6 +313,148 @@ class Lesson(unittest.TestCase):
         self.assertEqual(self.err(), "")
         self.assertLess(dt, 10, "hook too slow")
 
+    # ---- pop-up lint (works with or without a linked note) ----
+
+    def pre(self, question, desc="claim", sid="S1"):
+        d = qin("quiz|A", q=question)
+        d["questions"][0]["options"][0]["description"] = desc
+        r = self.hook(ev("PreToolUse", sid, tool_name="AskUserQuestion", tool_use_id="q1", tool_input=d,
+                         transcript_path=str(self.tp)))
+        return json.loads(r.stdout)["hookSpecificOutput"] if r.stdout.strip() else None
+
+    def test_popup_latex_denied(self):
+        for q in ("Which has $\\Delta S^\\circ < 0$?", "Is $x^2$ positive?", "Which is \\mathrm{CO_2}?",
+                  "If $x = 2$, what is y?", "Find \\(x\\).", "Evaluate $$1+1$$"):
+            out = self.pre(q)
+            self.assertIsNotNone(out, q); self.assertEqual(out["permissionDecision"], "deny")
+            self.assertIn("plain Unicode", out["permissionDecisionReason"])
+        out = self.pre("Pick one", desc="$\\frac{1}{2}$")
+        self.assertEqual(out["permissionDecision"], "deny")
+
+    def test_popup_plain_passes(self):
+        for q in ("Which has ΔS° < 0?", "Sales rose from $40,000 to $50,000. What is the growth?",
+                  "Above 100 °C, which phase is stable?", "The temperature rises above 25 °C. What happens to K?",
+                  "Costs are $5 and $6 per unit; which is fixed?",
+                  "Is the pressure above, below, or equal to 1 atm?", "Save it to C:\\Users\\student first?"):
+            self.assertIsNone(self.pre(q), q)
+
+    def test_popup_above_denied(self):
+        for q in ("Using the table above, what is AR days?", "From the figures above, find the plug.",
+                  "Which value shown above is wrong?", "Using the graph above to decide, which is larger?",
+                  "From the above data, find K."):
+            out = self.pre(q)
+            self.assertIsNotNone(out, q); self.assertIn("covers the chat", out["permissionDecisionReason"])
+
+    def test_popup_denied_question_not_logged(self):
+        jl(self.tp, self.base_entries()); self.link()
+        self.pre("Is $x^2$ positive?")
+        self.assertNotIn("x^2$ positive", self.body())
+
+    # ---- noise kept out of the note ----
+
+    def test_slash_commands_and_api_errors_skipped(self):
+        es = self.base_entries() + [
+            {"type": "user", "uuid": "u7", "message": {"content": "<command-name>/model</command-name><command-args>claude-sonnet-5-5</command-args>"}},
+            {"type": "assistant", "uuid": "a7", "message": {"content": [{"type": "text", "text": "API Error: 529 overloaded"}]}},
+            {"type": "user", "uuid": "u8", "message": {"content": "[Request interrupted by user]"}},
+            {"type": "user", "uuid": "u9", "message": {"content": "real follow-up"}},
+        ]
+        jl(self.tp, es); self.link(); b = self.body()
+        for bad in ("/model", "API Error", "Request interrupted"): self.assertNotIn(bad, b)
+        self.assertIn("real follow-up", b)
+
+    # ---- first prompt of an unlinked session ----
+
+    def age(self, path, seconds):
+        import os
+        t = time.time() - seconds; os.utime(path, (t, t))
+
+    def test_resumed_session_relinks(self):
+        jl(self.tp, self.base_entries()); self.link("S1")
+        self.age(self.tp, 3600)  # the old window has gone quiet
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, self.base_entries() + [{"type": "user", "uuid": "r1", "message": {"content": "back again"}}])
+        r = self.hook(ev("UserPromptSubmit", "S2", prompt="back again", transcript_path=str(tp2)))
+        self.assertEqual(r.stdout.strip(), "")
+        self.assertTrue((self.st / "links" / "S2.json").exists())
+        self.assertFalse((self.st / "links" / "S1.json").exists())
+        self.assertIn("back again", self.body())
+        self.assertEqual(self.err(), "")
+
+    def test_live_session_link_not_taken(self):
+        jl(self.tp, self.base_entries()); self.link("S1")  # S1's transcript was just written
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, self.base_entries() + [{"type": "user", "uuid": "r1", "message": {"content": "second window"}}])
+        r = self.hook(ev("UserPromptSubmit", "S2", prompt="second window", transcript_path=str(tp2)))
+        self.assertTrue((self.st / "links" / "S1.json").exists())
+        self.assertFalse((self.st / "links" / "S2.json").exists())
+        self.assertEqual(r.stdout.strip(), "", "a note updated minutes ago is not 'unclosed'")
+
+    def test_unclosed_note_reminder_once(self):
+        jl(self.tp, self.base_entries()); self.link("S1")
+        self.age(self.note, 13 * 3600)
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, [{"type": "user", "uuid": "z1", "message": {"content": "study calc"}}])
+        r = self.hook(ev("UserPromptSubmit", "S3", prompt="study calc", transcript_path=str(tp2)))
+        out = json.loads(r.stdout)["hookSpecificOutput"]
+        self.assertEqual(out["hookEventName"], "UserPromptSubmit")
+        self.assertIn("courses/c/sessions/n.md", out["additionalContext"])
+        self.assertTrue((self.st / "links" / "S1.json").exists(), "the old link must stay until it's closed")
+        r = self.hook(ev("UserPromptSubmit", "S3", prompt="next", transcript_path=str(tp2)))
+        self.assertEqual(r.stdout.strip(), "", "reminder should fire once per session")
+
+    def test_note_touched_today_not_flagged(self):
+        jl(self.tp, self.base_entries()); self.link("S1")
+        self.age(self.tp, 3600); self.age(self.note, 3 * 3600)  # other window paused for a few hours
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, [{"type": "user", "uuid": "z1", "message": {"content": "make flashcards"}}])
+        r = self.hook(ev("UserPromptSubmit", "S5", prompt="make flashcards", transcript_path=str(tp2)))
+        self.assertEqual(r.stdout.strip(), "")
+
+    # ---- reload the rules after a long gap ----
+
+    def stamped(self, hours_ago, text="old work"):
+        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - hours_ago * 3600))
+        return {"type": "user", "uuid": f"o{hours_ago}", "timestamp": ts, "message": {"content": text}}
+
+    def test_resumed_history_asks_for_reload(self):
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, [self.stamped(30), self.stamped(0, "I don't understand")])
+        r = self.hook(ev("UserPromptSubmit", "S6", prompt="I don't understand", transcript_path=str(tp2)))
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("invoke the `study` skill again", ctx); self.assertIn("30 hours", ctx)
+        r = self.hook(ev("UserPromptSubmit", "S6", prompt="next", transcript_path=str(tp2)))
+        self.assertEqual(r.stdout.strip(), "", "no reload reminder for a prompt right after the last one")
+
+    def test_long_conversation_resumed_quickly_is_quiet(self):
+        tp2 = self.v / "t2.jsonl"  # started 10 h ago, last active 5 minutes ago
+        jl(tp2, [self.stamped(10, "start"), self.stamped(5 / 60, "recent"), self.stamped(0, "go on")])
+        r = self.hook(ev("UserPromptSubmit", "S8", prompt="go on", transcript_path=str(tp2)))
+        self.assertEqual(r.stdout.strip(), "")
+
+    def test_idle_gap_in_same_session_asks_for_reload(self):
+        tp2 = self.v / "t2.jsonl"
+        jl(tp2, [self.stamped(0, "hi")])
+        self.assertEqual(self.hook(ev("UserPromptSubmit", "S7", prompt="hi", transcript_path=str(tp2))).stdout.strip(), "")
+        last = self.st / "last-prompt" / "S7.json"
+        last.write_text(json.dumps({"at": time.time() - 3 * 86400}), encoding="utf-8")
+        r = self.hook(ev("UserPromptSubmit", "S7", prompt="back", transcript_path=str(tp2)))
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("3 day(s)", ctx)
+
+    def test_reload_reminder_in_linked_session_and_note_still_logs(self):
+        jl(self.tp, self.base_entries()); self.link("S1")
+        (self.st / "last-prompt").mkdir(parents=True, exist_ok=True)
+        (self.st / "last-prompt" / "S1.json").write_text(json.dumps({"at": time.time() - 8 * 3600}), encoding="utf-8")
+        r = self.hook(ev("UserPromptSubmit", "S1", prompt="new day question", transcript_path=str(self.tp)))
+        self.assertIn("8 hours", json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("new day question", self.body())
+
+    def test_no_reminder_without_open_links(self):
+        jl(self.tp, [{"type": "user", "uuid": "z1", "message": {"content": "hi"}}])
+        r = self.hook(ev("UserPromptSubmit", "S4", prompt="hi", transcript_path=str(self.tp)))
+        self.assertEqual(r.stdout.strip(), "")
+
 
 if __name__ == "__main__":
     WORK.mkdir(parents=True, exist_ok=True)

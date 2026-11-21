@@ -67,6 +67,15 @@ class Slides(unittest.TestCase):
         r = run(self.v, "slides.py", "search", "nonexistentword")
         self.assertIn("No matches", r.stdout)
 
+    def test_search_includes_transcripts_and_index_keeps_them(self):
+        run(self.v, "slides.py", "index")
+        t = self.c / "transcripts" / "L01.md"; t.parent.mkdir(parents=True)
+        t.write_text('---\nsource: "courses/chem/slides/L01.pdf"\n---\n# L01\n\n## p. 2\nhandwritten gibbs note quokka\n', encoding="utf-8")
+        r = run(self.v, "slides.py", "search", "quokka")
+        self.assertIn("L01.pdf p. 2", r.stdout); self.assertIn("[[courses/chem/slides/L01.pdf#page=2]]", r.stdout)
+        run(self.v, "slides.py", "index")
+        self.assertTrue(t.exists(), "index must never touch transcripts/")
+
     def test_search_max(self):
         run(self.v, "slides.py", "index")
         r = run(self.v, "slides.py", "search", "e", "--max", "2")

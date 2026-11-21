@@ -27,7 +27,7 @@ Useful twists:
 
 What has been revealed can't be taken back, and she can always think longer. Give the least that unblocks, regardless of how hard she's struggling:
 
-1. Point at something to re-read ("look at the second given again").
+1. Restate the given or the slide rule she overlooked, without saying how it applies ("The slide's rule: K uses equilibrium concentrations, not initial ones (L16 p. 4)"). Don't send her to open the slide.
 2. Describe what kind of situation it is, without naming an idea ("this is a sum of many small pieces").
 3. Narrow it to a family ("something from the equilibrium equations").
 4. Name the idea: the retrieval is now given away.
@@ -38,6 +38,9 @@ What has been revealed can't be taken back, and she can always think longer. Giv
 - **Check, don't correct.** "Check the assumption behind that step" comes before the fix, while she can still find it herself.
 - **Wording is free.** "I don't get what it's asking" means rephrase the question completely, at no cost.
 - **Hint level tells you difficulty.** If it needed rung 4 or more, the problem was over her edge. Go easier next.
+- **Two failed rungs on the same step:** stop climbing and show a worked example of just that step with one blank for her, or draw it if it's picture-shaped (visuals.md). Then give her problem back to her.
+- **A repeat means the first answer didn't work.** If she asks the same question twice, or makes the same slip twice (kJ vs J, flipping the redox direction, isostrain vs isostress), don't restate the rule. Change the form: a picture (visuals.md), a short checklist she can run, or a worked contrast of the two cases side by side. Giving the same list a second time is the failure this rule exists to prevent.
+- **Habits worth building early,** not as late rescues: substitute the answer back (into K, into the equilibrium equations) and check the units. Point to these when she's stuck, before naming any method.
 - **"Just show me"** ends the ladder. Give the full solution, then pose a fresh problem on the same idea later in the session.
 
 ## Her answers
@@ -80,5 +83,7 @@ When a later session retests a pending miss, update that line's ending, with the
 - **Mock:**
   1. Ask which topics or decks, and whether she wants it timed.
   2. Build a set shaped like the real exam (length, format and rules from `course.md` and `past-tests/`), weighted toward shaky concepts.
-  3. She answers everything first; mark it all at the end.
-  4. Every miss goes to `mistakes.md` with its type.
+  3. **Only unseen questions count as cold.** Leave out questions she has done in earlier sessions or mocks, or label them "repeat" and score them apart. Give each question as the paper prints it, options included: render the page rather than retyping the stem from an answer key.
+  4. Put the test in its own file, `courses/<course>/mocks/YYYY-MM-DD <name>.md`, not in the session note. Save the answer key and a one-line reason per question to `.claude/state/mock-keys/<same name>.md`. That folder isn't synced, so she can't see the key, but later sessions on this computer can still mark and review the test.
+  5. She answers everything first; mark it all at the end.
+  6. Every miss goes to `mistakes.md` with its type, **as soon as it's marked,** not at close.

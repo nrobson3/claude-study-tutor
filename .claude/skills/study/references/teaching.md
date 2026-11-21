@@ -30,9 +30,13 @@ There are two unknowns: what she's after, and where her knowledge runs out.
 - If it's vague, ask one plain question (AskUserQuestion, no grading).
 - Past tests are the best definition of "exam-ready". Show her a past-test question on the topic and ask whether that's the target.
 
+**Probe only what she has been taught.** Before a probe question, check that its terms appear in a lecture she has had (slides up to today) or in her notes. A first pop-up that tests a formula before it is taught, or crystal structures the table never covered, teaches nothing.
+
+**New material skips the probe.** If she says the topic is new to her ("I have no knowledge of this", "this is too much", "I haven't done this lecture yet"), or misses or skips the first probe question, stop probing. Teach it expository: explain, show one worked example, then one small check. Probing someone on material they've never seen only feels like a test they're failing.
+
 **Her edge on each prerequisite strand:**
 - A strand's edge is only found when you have both a **floor** (something she gets right) and a **ceiling** (something she gets wrong or doesn't know).
-- Enter near the top. She's a university engineering student, so don't open with high-school basics. A miss walks you down.
+- Enter near the top of what she has already been taught. She's a university engineering student, so don't open with high-school basics. A miss walks you down.
 - Correct and confident: jump up sharply. Correct but hesitant (thin reasoning, a lucky guess): step up gently and find out what's shaky.
 - One miss is one data point, not a verdict. It could be a slip, a gap or a misconception, so probe around it. Misconceptions matter most: find how far they reach.
 - Ask only questions that can move an edge. Never re-ask what an answer already showed.
@@ -51,7 +55,10 @@ This is where lesson quality is decided, so think properly:
 
 Show her:
 1. **The approach:** 2-4 sentences on what, in what order, and why that way.
-2. **The map:** a Mermaid `graph TD` with foundations at the top and her goal at the bottom, at most about 8 nodes with short labels. Cite the decks it draws on.
+2. **The checklist:** the parts as a numbered list, each with rough minutes and the lecture or deck it comes from ("3. Common-ion effect, about 15 min (L17)"). Give the total.
+3. **The map,** when the order isn't obvious: a small dependency diagram drawn in the chat with the diagram tool (visuals.md), foundations at the top and her goal at the bottom, about 8 nodes at most. Mermaid doesn't render in the chat, so don't send one there.
+
+**Big asks** ("all of chapter 3", "catch me up on statics") get the same checklist, ordered by what the past exams for this assessment actually ask (SKILL.md catch-up step 3), not by slide order. A topic on a past exam is never marked optional. If it won't fit the time she has, say which parts you'd cut and let her choose. After each part, show the checklist again with that part ticked off, so she always knows where she is.
 
 Wait for her OK. The plan is the cheap place to fix a wrong scope.
 
@@ -64,9 +71,11 @@ Work through the map one reasoning step at a time. A plan node may take several 
    - A foundation: state it plainly, no hedging.
    - A derived step: build it from what's already established with one motivated move, Socratic or narrated.
 3. **Connect:** say exactly which established facts this one rests on.
-4. **Check:** one graded question (see quizzes.md). If she misses it, the step didn't land: repair it before building anything on it.
+4. **Check:** end the step with one "Now try:" question she answers in her reply (quizzes.md rule 1). Use a pop-up only for a quick discrete call. If she misses it, the step didn't land: repair it before building anything on it.
 
 Rules:
+- **One new formula or rule per step.** Two derivatives, two integrals and a scaling rule in one message is five steps. When she says "slower" or "I'm lost", halve the step size from then on.
+- **Two misses on the same step mean switch method.** Stop hinting and show a worked example with one blank left for her. If it's a picture-shaped idea (geometry, a graph, a direction, a decision between equations), draw it (visuals.md).
 - Never lecture several steps and then check once.
 - Never build on an unchecked step.
 - Don't narrate the choreography ("Node 3: ...", "Now I will establish..."). Let each step follow from the last.

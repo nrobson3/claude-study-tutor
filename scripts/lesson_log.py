@@ -11,7 +11,16 @@ Commands
     hook             Hook entry point: reads the hook JSON on stdin. Registered
                      in .claude/settings.json for UserPromptSubmit,
                      PreToolUse(AskUserQuestion), PostToolUse(AskUserQuestion|Bash)
-                     and Stop. Always exits 0 and never blocks a tool.
+                     and Stop. Always exits 0. It blocks one thing: a quiz
+                     pop-up whose text holds LaTeX (the pop-up shows it as raw
+                     code) or points at "the table above" (the pop-up hides
+                     the chat). Claude rewrites the question and asks again.
+                     On the first prompt of a session that isn't linked, it
+                     re-links a resumed session to its note, or reminds
+                     Claude about notes whose sessions were never closed.
+                     On any prompt that comes 6+ hours after the previous one
+                     (a resumed or idle conversation), it tells Claude to
+                     reload the study skill, since its rules may have changed.
     render <session> Re-render a linked note from its transcript (debugging).
 
 The note has two parts. Everything above the marker line belongs to Claude
@@ -58,6 +67,31 @@ TAG_BLOCKS = re.compile(
 )
 ANY_TAG = re.compile(r"</?[a-zA-Z][\w-]*(?:\s[^<>]*)?>")
 ENTRY_TYPE = re.compile(r'"type":\s?"(?:user|assistant)"')
+SEEN = STATE / "seen"
+LIVE_WINDOW = 15 * 60        # a transcript written to this recently belongs to a live session
+REMIND_MIN_AGE = 12 * 3600   # a note touched in the last 12 h may still be open in another window
+RESUME_GAP = 6 * 3600        # a prompt this long after the last one means the rules should be reloaded
+LAST_PROMPT = STATE / "last-prompt"
+REMIND_MAX_AGE = 30 * 24 * 3600  # don't nag about notes older than a month
+# Pop-up lint. LaTeX: $$, \( or \[ delimiters; a $...$ pair holding \ ^ _ { } or starting with a letter
+# (money starts with a digit, so "$40,000 and $50,000" passes); or a \command (not a C:\path).
+POPUP_LATEX = re.compile(
+    r"\$\$|\\[(\[]|\$(?:[A-Za-z\\][^$\n]*?|[^$\n]*?[\\^_{}][^$\n]*?)\$|(?<![A-Za-z:\\])\\[A-Za-z]{2,}"
+)
+# Pointers at text the pop-up hides: "the table above", "the above data", "shown above".
+REFERENT = (r"(?:tables?|figures?|graphs?|charts?|plots?|diagrams?|images?|pictures?|data|values|numbers|list|"
+            r"equations?|expressions?|statements?|information|working|sketch|examples?|results?|problem|passage)")
+POPUP_ABOVE = re.compile(
+    rf"\b(?:the|this|that|these|those)\s+(?:[\w-]+\s+){{0,3}}{REFERENT}\s+above\b"
+    r"|\bthe\s+above\b|\b(?:shown|given|listed|written|stated)\s+above\b",
+    re.I,
+)
+# App housekeeping commands (not skill invocations like "/study chem") and interrupt markers.
+NOISE_PROMPT = re.compile(
+    r"^/(?:model|clear|compact|config|context|cost|effort|fast|help|login|logout|mcp|memory|"
+    r"permissions|resume|status|usage|rewind|exit)(?:\s|$)|^\[Request interrupted"
+)
+NOISE_CLAUDE = re.compile(r"^(?:API Error|No response requested\.)")
 
 
 class OutOfTime(Exception):
@@ -352,15 +386,16 @@ def build_blocks(entries: list[dict], start: int) -> list[tuple]:
             if e.get("isMeta"):
                 continue
             text = clean_user_text(content)
-            if text:
+            if text and not NOISE_PROMPT.match(text):
                 flush()
                 blocks.append(("you", text))
         else:
             for b in content or []:
                 if not isinstance(b, dict):
                     continue
-                if b.get("type") == "text" and str(b.get("text", "")).strip():
-                    claude_buf.append(str(b["text"]).strip())
+                text = str(b.get("text", "")).strip() if b.get("type") == "text" else ""
+                if text and not NOISE_CLAUDE.match(text):
+                    claude_buf.append(text)
                 elif b.get("type") == "tool_use" and b.get("name") == "AskUserQuestion":
                     flush()
                     asked.add(b.get("id"))
@@ -377,7 +412,7 @@ def add_extras(blocks: list[tuple], extra: dict) -> list[tuple]:
     if "prompt" in extra:
         text = clean_user_text(extra["prompt"])
         # Only skip it if the transcript already ends with this very prompt.
-        if text and not (blocks and blocks[-1][0] == "you" and blocks[-1][1] == text):
+        if text and not NOISE_PROMPT.match(text) and not (blocks and blocks[-1][0] == "you" and blocks[-1][1] == text):
             blocks.append(("you", text))
     if "question" in extra:
         qid, qinput = extra["question"]
@@ -611,6 +646,177 @@ def grade_context(qinput: dict, result) -> str | None:
     return "Lesson log graded the quiz. " + " ".join(notes) + " Respond to this grade; don't re-grade it."
 
 
+def popup_problems(tool_input: dict) -> list[str]:
+    """Why a quiz pop-up would read badly: LaTeX it can't render, or a pointer to text it hides."""
+    texts = []
+    for q in tool_input.get("questions") or []:
+        if not isinstance(q, dict):
+            continue
+        texts += [str(q.get("question", "")), str(q.get("header", ""))]
+        for o in q.get("options") or []:
+            if isinstance(o, dict):
+                texts += [str(o.get("label", "")), str(o.get("description", ""))]
+    problems = []
+    latex = sorted({m.group(0) for t in texts for m in POPUP_LATEX.finditer(t)})
+    if latex:
+        problems.append("it contains LaTeX the pop-up shows as raw code (" + ", ".join(latex[:4]) +
+                        "). Write the math in plain Unicode: CO₂, x², 1.8 × 10⁻¹⁰, ΔG° < 0, ⇌, √, π")
+    above = sorted({m.group(0) for t in texts for m in POPUP_ABOVE.finditer(t)})
+    if above:
+        problems.append("it points at something " + repr(above[0]) + ", but the pop-up covers the chat while "
+                        "it's open. Put the data the question needs inside the question itself")
+    return problems
+
+
+def transcript_find(path: str | None, needles: list[str]) -> set[str] | None:
+    """Which of the needles occur in the transcript file (one chunked pass). None if it couldn't be read."""
+    wanted = {n: n.encode("utf-8") for n in needles if n}
+    found: set[str] = set()
+    if not wanted:
+        return found
+    if not path:
+        return None
+    keep = max(len(b) for b in wanted.values())
+    tail = b""
+    try:
+        with open(path, "rb") as f:
+            while len(found) < len(wanted):
+                check_time()
+                chunk = f.read(1 << 20)
+                if not chunk:
+                    break
+                window = tail + chunk
+                found.update(n for n, b in wanted.items() if n not in found and b in window)
+                tail = window[-keep:]
+    except (OSError, OutOfTime):
+        return None
+    return found
+
+
+def recently_written(path, now: float, window: float) -> bool:
+    try:
+        return now - Path(str(path)).stat().st_mtime < window
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def first_prompt_checks(session_id: str, data: dict) -> tuple[dict | None, str | None]:
+    """Once per unlinked session: re-link a resumed session, else list notes left unclosed."""
+    marker = SEEN / f"{_safe_id(session_id)}.done"
+    if marker.exists() or not LINKS.is_dir():
+        return None, None
+    transcript = data.get("transcript_path")
+    now = time.time()
+    open_links: list[tuple[Path, dict]] = []
+    for f in sorted(LINKS.glob("*.json")):
+        link = _read_json(f)
+        if link and isinstance(link.get("note"), str) and link["note"]:
+            open_links.append((f, link))
+    # A resumed session carries the old history, including the tool call that made the link.
+    # Never take a link from a session whose transcript is still being written (a second window).
+    candidates = [(f, link) for f, link in open_links
+                  if isinstance(link.get("start_tool_use_id"), str)
+                  and (VAULT / link["note"]).is_file()
+                  and str(link.get("transcript_path") or "") != str(transcript or "")
+                  and not recently_written(link.get("transcript_path"), now, LIVE_WINDOW)]
+    found = transcript_find(transcript, [str(l["start_tool_use_id"]) for _, l in candidates])
+    if found is None:
+        return None, None  # couldn't read the transcript: try again on the next prompt
+    _write_json(marker, {"at": now})
+    for f, link in candidates:
+        if str(link["start_tool_use_id"]) in found:
+            moved = dict(link, transcript_path=transcript, resumed_at=now)
+            _write_json(link_file(session_id), moved)
+            try:
+                f.unlink(missing_ok=True)
+            except OSError:
+                log_error(f"could not remove old link {f.name} after resume")
+            return moved, None
+    notes, listed = [], set()
+    for _, link in open_links:
+        note = VAULT / str(link["note"])
+        if link["note"] in listed or not note.is_file():
+            continue
+        try:
+            age = now - note.stat().st_mtime
+        except OSError:
+            continue
+        if not REMIND_MIN_AGE <= age <= REMIND_MAX_AGE:
+            continue  # too fresh (probably open in another window) or too old to matter
+        listed.add(link["note"])
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(now - age))
+        notes.append(f"{link['note']} (last updated {when})")
+    if not notes:
+        return None, None
+    ctx = ("Study vault: these lesson notes were never closed, so their summary, mistakes.md lines and "
+           "concept notes may be missing: " + "; ".join(notes) + ". Only if this request is a study session "
+           "(not Upwork or other work in this folder): first ask Navy (one plain AskUserQuestion) whether "
+           "to finish the write-up for those notes (SKILL.md section 7, steps 1-6, from the note's lesson "
+           "log) before starting. If she says no, leave them. Otherwise ignore this.")
+    return None, ctx
+
+
+def last_activity_before(path, cutoff: float) -> float | None:
+    """Newest user/assistant timestamp older than cutoff, from the transcript's last 4 MB (skips the current prompt)."""
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - (4 << 20)))
+            tail = f.read().decode("utf-8", errors="replace")
+    except OSError:
+        return None
+    newest = None
+    for line in tail.splitlines():
+        if not ENTRY_TYPE.search(line):
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict):
+            continue
+        t = entry_time(e)
+        if t is not None and t < cutoff and (newest is None or t > newest):
+            newest = t
+    return newest
+
+
+def resume_context(session_id: str, data: dict, now: float) -> str | None:
+    """A long gap since the last prompt (a resumed or idle conversation) means the study rules it loaded
+    may be stale. Say so, so Claude reloads the skill and starts a fresh note for a new day."""
+    marker = LAST_PROMPT / f"{_safe_id(session_id)}.json"
+    prev = _read_json(marker)
+    _write_json(marker, {"at": now})
+    if prev and isinstance(prev.get("at"), (int, float)):
+        gap = now - prev["at"]
+    else:
+        # No record for this session id: a resumed conversation copies its history into a new id.
+        # Measure from the last activity before this prompt (anything in the last 2 minutes is this prompt).
+        last = last_activity_before(data.get("transcript_path"), now - 120)
+        gap = now - last if last is not None else 0
+    if gap < RESUME_GAP:
+        return None
+    since = f"{gap / 86400:.0f} day(s)" if gap >= 2 * 86400 else f"{gap / 3600:.0f} hours"
+    return ("Study vault: this conversation picked up again after about " + since + " (resumed or left idle). "
+            "The study rules may have changed since they were loaded into it. Only if this is a study session: "
+            "before the next teaching step, invoke the `study` skill again (Skill tool) and follow its current "
+            "SKILL.md and references (quizzes.md, teaching.md, visuals.md), not the copies earlier in this "
+            "conversation. If a lesson note is linked and its date isn't today, close it (SKILL.md section 7) "
+            "and open a new note for today. If course.md shows an assessment between that note's date and "
+            "today, ask once how it went and record the result in course.md.")
+
+
+def emit(event: str, **fields) -> None:
+    try:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": dict(hookEventName=event, **fields)}))
+        sys.stdout.flush()
+    except OSError:
+        pass
+
+
 def cmd_hook() -> None:
     try:
         data = json.loads(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
@@ -621,6 +827,12 @@ def cmd_hook() -> None:
     event = data.get("hook_event_name")
     session_id = data.get("session_id")
     tool = data.get("tool_name")
+    if event == "PreToolUse" and tool == "AskUserQuestion" and isinstance(data.get("tool_input"), dict):
+        problems = popup_problems(data["tool_input"])
+        if problems:
+            emit("PreToolUse", permissionDecision="deny",
+                 permissionDecisionReason="Rewrite this pop-up and ask again: " + "; and ".join(problems) + ".")
+            return
     if not session_id:
         return
     claimed = False
@@ -629,6 +841,22 @@ def cmd_hook() -> None:
         if not claimed:
             return  # other shell calls don't change what the note shows
     link = _read_json(link_file(session_id))
+    if event == "UserPromptSubmit":
+        notes = []
+        try:
+            notes.append(resume_context(session_id, data, time.time()))
+        except Exception:
+            log_error()
+        if not link:
+            try:
+                link, ctx = first_prompt_checks(session_id, data)
+                notes.append(ctx)
+            except Exception:
+                log_error()
+                link = None
+        notes = [n for n in notes if n]
+        if notes:
+            emit("UserPromptSubmit", additionalContext="\n\n".join(notes))
     if not link:
         return
     extra: dict = {}
@@ -664,12 +892,7 @@ def cmd_hook() -> None:
             log_error()
             ctx = None
         if ctx:
-            out = {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": ctx}}
-            try:
-                sys.stdout.write(json.dumps(out))
-                sys.stdout.flush()
-            except OSError:
-                pass
+            emit("PostToolUse", additionalContext=ctx)
 
 
 def log_error(message: str | None = None) -> None:

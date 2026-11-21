@@ -25,6 +25,19 @@ class Graph(unittest.TestCase):
         self.assertIn("quote '% of sales'", r.stdout)
         self.assertNotIn("Good.md", r.stdout)
 
+    def test_tab_and_bad_name_chars_flagged(self):
+        concept(self.v, "c1", "Cross product", ["concept", "c1", "status/solid"], statement="**Statement:** $a\times b$".replace("\\t", "\t"))
+        concept(self.v, "c1", "Moments #2", ["concept", "c1", "status/solid"])
+        concept(self.v, "c1", "Clean", ["concept", "c1", "status/solid"], statement="**Statement:** $a \\times b$",
+                body="```\ncode\twith a tab is fine\n```")
+        concept(self.v, "c1", "Frac", ["concept", "c1", "status/solid"], statement="**Statement:** $\x0crac{a}{b}$")
+        r = self.chk()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("Cross product.md: control character '\\t' on line", r.stdout)
+        self.assertIn("Frac.md: control character '\\x0c'", r.stdout)
+        self.assertIn("Moments #2.md: the name contains #", r.stdout)
+        self.assertNotIn("Clean.md", r.stdout)
+
     def test_hash_tags_in_list(self):
         concept(self.v, "c1", "Alpha", ["#concept", "#c1", "#status/solid"])
         self.assertEqual(self.chk().returncode, 0)

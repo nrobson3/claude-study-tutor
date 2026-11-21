@@ -8,7 +8,9 @@ Commands
         is unchanged are skipped. Text files whose PDF is gone are removed.
         Writes courses/<c>/slides-text/_index.md (one line per deck).
     search <regex> [--course C] [--context N] [--max N]
-        Search the extracted text. Prints course, deck, page and the lines.
+        Search the extracted text, plus courses/<c>/transcripts/ (Claude's typed
+        copies of handwritten decks, same "## p. N" format with a `source:`
+        frontmatter line). Prints course, deck, page and the lines.
     render <pdf> --pages SPEC [--dpi N]
         Render pages to PNG under .cache/pages/ and print the paths, for
         reading small print or figures as images.
@@ -32,6 +34,7 @@ COURSES = VAULT / "courses"
 CACHE = VAULT / ".cache" / "pages"
 SOURCE_DIRS = ("slides", "past-tests")
 TEXT_DIR = "slides-text"
+TRANSCRIPT_DIR = "transcripts"  # typed copies of handwritten decks; written by Claude, never by index
 
 # Characters that suggest an equation that text extraction will mangle.
 # Hyphens, slashes and plus signs are left out: units and prose are full of them.
@@ -234,13 +237,15 @@ def cmd_index(args) -> None:
 
 
 def iter_text_files(course_filter: str | None):
+    """Extracted slide text, then Claude's typed transcripts of handwritten decks (same page format)."""
     for course in courses(course_filter):
-        root = course / TEXT_DIR
-        if not root.is_dir():
-            continue
-        for md in sorted(root.rglob("*.md")):
-            if md.name != "_index.md":
-                yield course, md
+        for sub in (TEXT_DIR, TRANSCRIPT_DIR):
+            root = course / sub
+            if not root.is_dir():
+                continue
+            for md in sorted(root.rglob("*.md")):
+                if md.name != "_index.md":
+                    yield course, md
 
 
 def cmd_search(args) -> None:
@@ -251,7 +256,7 @@ def cmd_search(args) -> None:
     hits = 0
     more = False
     for course, md in iter_text_files(args.course):
-        lines = md.read_text(encoding="utf-8").splitlines()
+        lines = md.read_text(encoding="utf-8-sig", errors="replace").splitlines()
         source = read_frontmatter_value(md, "source") or vault_rel(md)
         page = 0
         page_lines: list[str] = []

@@ -1,13 +1,13 @@
 ---
 name: study
-description: Tutor Navy through one topic from her Western Engineering courses, grounded in her own slides and past tests. Use when she says "study <topic>", "explain <topic>", "teach me <topic>", "practice <topic>", "quiz me", "quiz me on my mistakes", "mock exam", "map <course>", "check the graph", or brings a course topic she wants to understand. Probes what she knows, teaches the gap one step at a time with checks, runs exam-style practice with minimal hints, logs the session to a lesson note, and updates the knowledge graph.
+description: Tutor Navy through one topic from her Western Engineering courses, grounded in her own slides and past tests. Use when she says "study <topic>", "explain <topic>", "teach me <topic>", "practice <topic>", "quiz me", "quiz me on my mistakes", "mock exam", "catch me up", "map <course>", "check the graph", or brings a course topic she wants to understand or a homework problem she's working on. Probes what she knows, teaches the gap one step at a time with checks, runs exam-style practice with minimal hints, logs the session to a lesson note, and updates the knowledge graph.
 ---
 
 # Study
 
 Navy studies on demand. She picks the topic; you do everything else: finding the material, ordering it, checking facts, writing the notes. Her effort should go into thinking about the material, not into logistics.
 
-Read the vault's `CLAUDE.md` first if you haven't: it has the tutoring rules, the citation format and the layout. The references below hold the detail:
+Read the vault's `CLAUDE.md` first if you haven't: it has the tutoring rules, the citation format and the layout. The references below hold the detail. **Read them at the start of every session, and again whenever the lesson-log hook says the conversation was resumed or left idle:** the rules change, and a long conversation otherwise keeps teaching from old copies.
 
 - `references/teaching.md`: probe, plan and teach (the method).
 - `references/quizzes.md`: how to ask graded check questions with AskUserQuestion.
@@ -24,6 +24,7 @@ Read the vault's `CLAUDE.md` first if you haven't: it has the tutoring rules, th
 | "practice X", "give me problems on X" | **practice** | ground → note → practice → close |
 | "quiz me on my mistakes" (optionally a course) | **retest** | `mistakes.md` misses not yet retested, new problems in fresh forms → close |
 | "mock exam" for a course (optionally topics) | **mock** | exam-style mixed set under the exam rules in `course.md`, marked at the end → close |
+| "catch me up on X", "find where I am", "how caught up am I?" | **catch-up** | ground → lecture status table → short probe → plan fitted to her time → teach/practice → close |
 | "map <course>" | **map** | seed the course's concept graph from all its slides (see knowledge-graph.md). Expensive: say how many decks and pages it covers, and confirm first |
 | "check the graph" | **lint** | `python scripts/graph.py check`, fix what it finds, sync |
 
@@ -35,7 +36,9 @@ If the course or topic is unclear, ask one plain question (AskUserQuestion, not 
 2. `python scripts/slides.py index <course>` (picks up any new PDFs; quick when nothing changed).
 3. Find the material: `python scripts/slides.py search "<terms>" --course <course>`. Also check `slides-text/_index.md` for deck titles. Try synonyms and the notation the slides would use.
    - Handwritten decks have no text layer, so search finds nothing in them. Keep a topic table for such a course (`courses/<course>/lecture-readings.md`), find the lecture there, then open its pages as images.
-4. Read the relevant pages properly. Text extraction loses equations and figures, so open the pages flagged *equations* or *figure*, and any page you'll teach from, as images: `Read` the PDF with `pages`, or `python scripts/slides.py render <pdf> --pages N` and Read the PNG.
+4. Read the relevant pages properly. Text extraction loses equations and figures, so open the pages flagged *equations* or *figure*, and any page you'll teach from, as images: `python scripts/slides.py render <pdf> --pages N` and Read the PNG. (Reading the PDF directly with `pages` can fail on a computer without `pdftoppm`.)
+   - **Never teach a definition, rule or method from slide text alone.** Render its page and read the figure first: figures often carry the definition. A measure taught from the text can differ from what the figure shows (a ductility figure that measures after elastic unloading, say), and the error survives for days.
+   - **When she questions a mark or a definition,** re-render the slide before you answer. Don't defend your earlier answer from memory.
 5. Read what's known about her on this topic:
    - `concepts/` notes on it and their neighbours;
    - `map.md`;
@@ -47,9 +50,21 @@ If the course or topic is unclear, ask one plain question (AskUserQuestion, not 
    - say so in one line;
    - weight the session towards exam-format practice;
    - retest that course's pending misses from `mistakes.md`;
-   - cover every part the exam asks for (e.g. both sales scenarios) before anything optional.
+   - cover every part the exam asks for (e.g. both sales scenarios) before anything optional;
+   - check Brightspace for lectures in the test's range that aren't in `slides/` yet, and offer them (her OK on the list first). Lectures that arrive only after she asks, the day before the test, are too late.
+8. If `course.md` shows an assessment on this course since her last session note, ask once, in one line, how it went. Record the answer under "Exams and rules" in `course.md`.
+9. **Short on time** (the assessment is within a day, or she says so): give a ranked list of what's most likely to be tested, then work item 1 only. Never hand over a big sheet. Outside mock mode a practice set is at most about 6 questions, and you mark it before giving more.
+
+### Catch-up mode
+
+1. List the course's lectures to date from Brightspace or the course schedule, next to what's in `slides/`. Offer to fetch any missing ones (CLAUDE.md: her OK on the file list first).
+2. Show a status table, one row per lecture: covered in a session? concepts solid, shaky or not-yet? misses pending? Base it only on the vault's evidence, and say "no evidence yet" rather than guessing.
+3. **Build the plan from the past exams.** List the topic of every question on the course's past tests for this assessment, and order the checklist by how often each topic is asked. A topic a past exam asked about is never "only if time allows". A topic left last as optional although last year's paper asked about it in three questions is the failure this ordering prevents.
+4. Probe briefly where there is no evidence, then teach in that order, fitted to the time she has before the next assessment.
 
 ## 2. Open the lesson note
+
+If the lesson-log hook says earlier notes were never closed, ask her first (one plain question) whether to finish their write-up. If yes, do §7 steps 1-6 for each from its lesson log, then start this session.
 
 1. Copy `templates/session.md` to `courses/<course>/sessions/YYYY-MM-DD <Topic>.md` (today's date). Fill in the frontmatter (course, topic, the decks you'll use).
 2. Link it: `python scripts/lesson_log.py link "courses/<course>/sessions/YYYY-MM-DD <Topic>.md"`.
@@ -63,19 +78,29 @@ Find where her understanding of each prerequisite runs out, and pin down exactly
 
 ## 4. Plan (study mode)
 
-Show a short approach (2-4 sentences) and a small Mermaid dependency map: foundations at the top, her goal at the bottom, at most about 8 nodes. Cite the slide decks it draws on. **Wait for her OK** before teaching. She can change the scope here.
+Show a short approach (2-4 sentences) and the numbered checklist with rough minutes per part (`references/teaching.md` "Plan"). Add a dependency map drawn in the chat when the order isn't obvious. Never send Mermaid to the chat. Cite the decks it draws on. **Wait for her OK** before teaching. She can change the scope here.
 
 ## 5. Teach
 
-One reasoning step at a time, each with a check, following `references/teaching.md`. Cite the slide page for every course fact. Draw a diagram only when it carries the idea (`references/visuals.md`).
+One reasoning step at a time, each with a check, following `references/teaching.md`. State the slide content in your message, with a citation. Draw when she's stuck or the idea is picture-shaped (`references/visuals.md`). Each teaching step ends its turn with a "Now try:" question she answers in her reply (`references/quizzes.md` "What she can see").
 
 ## 6. Practice
 
 Exam-style problems on what you just taught, mixed with neighbouring topics, following `references/practice.md`. Prefer the course's own past-test questions or their style. Hints one rung at a time. Retest every miss in a fresh form before the session ends.
 
+## Save as you go
+
+Sessions often stop without warning: she closes the app, gets interrupted, or comes back the next day. So the evidence is saved during the session, not only at close:
+- **At each checkpoint,** meaning each checklist part finished, each mock marked, or every ~10 answered checks, whichever comes first:
+  - append that stretch's misses to `mistakes.md`;
+  - create or update the concept notes it touched;
+  - add a line to the summary above the marker ("Part 2, common-ion effect: solid on the shift, shaky on the s calculation").
+- One line in the chat says it was saved, **after** the verdict on her last answer, never instead of it. No sync needed until close.
+- **A new day means a new note.** If she comes back the next day in the same conversation, close the old note (§7) and open a new one dated today. One note covering six days and five topics can't be reviewed.
+
 ## 7. Close
 
-**She decides when the session ends.** Close immediately when she says "done", "stop", "that's enough" or similar, even when the session was short.
+**She decides when the session ends.** Close as soon as she says "done", "stop", "end it here", "that's enough" or similar, even when the session was short, and even when the message right before was interrupted. Run steps 1-6 in one go with a single short reply. Don't ask anything first.
 
 When you think the goal is reached, don't close on your own. Ask one plain question (AskUserQuestion, no grading) that offers the choices:
 - **Retest:** the misses still pending from this session, in fresh forms (say how many, and roughly how long).
@@ -90,6 +115,8 @@ In exam week, list the retest first and recommend it. If she picks close, the mi
    - Misses, each with its type.
    - Where to pick up next time.
    - The slide pages used.
+   - The pictures drawn, embedded: `![[viz-....png|500]]`.
+   - Write "taught" or "after re-teach" only where that teaching was visible in the chat. A success with no visible teaching before it counts as cold.
 2. **Concept notes:** create or update the concepts this session touched (`references/knowledge-graph.md`).
    - One note per testable idea, not one per topic: a typical session touches 6-12 concepts.
    - Set each status from the evidence on that idea alone.
@@ -111,5 +138,7 @@ If she switches topic mid-session, close the first topic (steps 1-3), then open 
 - Honest grading. When the lesson log grades a quiz, respond to that grade.
 - Own your own slips. When she catches an error of yours (wrong word, wrong number, a misread), say so plainly and correct it. It's never her miss.
 - Case-dependent choices are taught as the deciding question, never as a fixed fact. Examples: whether an expense varies with sales, whether dividends follow last year's trend, whether a fixed asset was bought or sold. See `references/quizzes.md`.
-- If she seems tired or says she wants it delivered, switch from asking to explaining (expository) without comment.
+- If she seems tired or says she wants it delivered, switch from asking to explaining (expository) without comment. "This is new to me" or "too much" means the same.
+- She only sees visible chat text: never your reasoning, and nothing written just before a pop-up. Every verdict and re-teach is visible before the next question (`references/quizzes.md`).
+- Math in the chat is plain Unicode (CLAUDE.md "Writing").
 - Never pad. Long walls of text are a failure: short steps, then a check.
