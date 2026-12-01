@@ -2,6 +2,8 @@
 
 **Claude Code as a tutor that only teaches from your own course slides,** with Obsidian as the notebook: every session, concept and mistake becomes a linked note, and a knowledge graph shows what you know and what is ready to learn next.
 
+![The Study Graph on a demo vault: concepts coloured by how well they are known, with the Insight panel](docs/study-graph.png)
+
 ```
 git clone https://github.com/nrobson3/claude-study-tutor my-vault
 cd my-vault && python scripts/setup_hooks.py
