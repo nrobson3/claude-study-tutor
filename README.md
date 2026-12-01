@@ -116,5 +116,4 @@ Andrej Karpathy's "LLM Wiki" pattern. Built with Claude Code.
 
 ## License
 
-Copyright © 2026 Navy Robson. All rights reserved. You are welcome to read it;
-reuse or redistribution needs written permission.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Navy Robson.
