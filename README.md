@@ -1,5 +1,13 @@
 # claude-study-tutor
 
+**Claude Code as a tutor that only teaches from your own course slides,** with Obsidian as the notebook: every session, concept and mistake becomes a linked note, and a knowledge graph shows what you know and what is ready to learn next.
+
+```
+git clone https://github.com/nrobson3/claude-study-tutor my-vault
+cd my-vault && python scripts/setup_hooks.py
+# put lecture PDFs in courses/<course>/slides/, open Claude Code here and say: study <topic>
+```
+
 The study system I use for my engineering courses at Western: Claude Code as a
 tutor that works only from my own course slides and past tests, and Obsidian as
 the notebook where every session, concept and mistake ends up as a linked note.
